@@ -15,6 +15,8 @@ whose overflow items remain horizontally reachable.
 - iOS 18.4+
 - Swift 6.4+
 
+In Xcode, add [ScrollableTabBar](https://github.com/lynns-lab/ScrollableTabBar) as a Swift package dependency and link the `ScrollableTabBar` product to your app target.
+
 ## State Ownership
 
 The app remains the source of truth for each item's domain identity, membership
@@ -113,26 +115,6 @@ When its expected UIKit runtime contract is available, the control uses the
 system floating-tab presentation. Otherwise, a public UIKit fallback preserves
 selection, ordering, enablement, and event semantics. Exact layout and
 appearance are not API guarantees.
-
-## Testing
-
-Run package tests on an iOS Simulator:
-
-```sh
-xcodebuild test \
-  -workspace ScrollableTabBar.xcworkspace \
-  -scheme ScrollableTabBarTests \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest'
-```
-
-Run the external public-product contract from its separate package:
-
-```sh
-cd ContractTests
-xcodebuild test \
-  -scheme ScrollableTabBarProductContract-Package \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest'
-```
 
 ## Documentation
 
