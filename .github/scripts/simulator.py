@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Own one CI simulator across preparation, build, test, and cleanup steps."""
+"""Own one shutdown CI simulator across test execution and cleanup."""
 import argparse
 import datetime
 import json
@@ -11,6 +11,9 @@ import subprocess
 
 def simctl(*arguments, timeout=60, capture=False):
     command = ["xcrun", "simctl", *arguments]
+    if arguments[0] == "create" and os.environ.get("XCODE_RUNNER_SIMULATOR_TEMPLATES"):
+        command = ["/Applications/XcodeHomeRunner.app/Contents/Helpers/xcode-runner",
+                   "pool", "create-simulator", *arguments[1:]]
     print(datetime.datetime.now(datetime.timezone.utc).isoformat(), shlex.join(command), flush=True)
     if capture:
         return subprocess.check_output(command, text=True, timeout=timeout)
@@ -20,7 +23,18 @@ def simctl(*arguments, timeout=60, capture=False):
 def simulator_type(fields):
     if "id" not in fields and "name" in fields and fields.get("OS", "latest") != "latest":
         # A fresh VM has runtimes but may have no preconfigured devices.
-        return fields["name"], "iOS " + fields["OS"]
+        names = fields["name"], "iOS " + fields["OS"]
+        if os.environ.get("XCODE_RUNNER_SIMULATOR_TEMPLATES"):
+            runtimes = json.loads(simctl("list", "runtimes", "--json", capture=True))["runtimes"]
+            matches = [
+                (device["identifier"], runtime["identifier"])
+                for runtime in runtimes
+                if runtime.get("isAvailable") and runtime.get("name") == names[1]
+                for device in runtime["supportedDeviceTypes"] if device["name"] == names[0]
+            ]
+            if len(matches) == 1:
+                return matches[0]
+        return names
 
     devices = json.loads(simctl("list", "devices", "available", "--json", capture=True))["devices"]
     matches = []
@@ -45,19 +59,13 @@ def simulator_type(fields):
 def prepare(state_path, destination, environment_path):
     fields = dict(component.split("=", 1) for component in destination.split(","))
     udid = simctl("create", "CI test simulator", *simulator_type(fields), capture=True).strip()
-    # Save ownership before boot so failed builds and cancellation can still clean up.
+    # Save ownership before publishing the destination so failed builds can still clean up.
     state_path.write_text(json.dumps({"udid": udid}) + "\n")
     selected = "platform=iOS Simulator,id=" + udid
     if "arch" in fields:
         selected += ",arch=" + fields["arch"]
     with environment_path.open("a") as environment:
         environment.write(f"DESTINATION={selected}\nSIMULATOR_UDID={udid}\n")
-    simctl("boot", udid)
-
-
-def wait(state_path):
-    state = json.loads(state_path.read_text())
-    simctl("bootstatus", state["udid"], "-b", timeout=300)
 
 
 def cleanup(state_path):
@@ -69,13 +77,11 @@ def cleanup(state_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("prepare", "wait", "cleanup"))
+    parser.add_argument("operation", choices=("prepare", "cleanup"))
     operation = parser.parse_args().operation
     state_path = Path(os.environ["RUNNER_TEMP"]) / "ci-simulator.json"
     if operation == "prepare":
         prepare(state_path, os.environ["DESTINATION"], Path(os.environ["GITHUB_ENV"]))
-    elif operation == "wait":
-        wait(state_path)
     else:
         cleanup(state_path)
 
