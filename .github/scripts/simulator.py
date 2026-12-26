@@ -11,6 +11,9 @@ import subprocess
 
 def simctl(*arguments, timeout=60, capture=False):
     command = ["xcrun", "simctl", *arguments]
+    if arguments[0] == "create" and os.environ.get("XCODE_RUNNER_SIMULATOR_TEMPLATES"):
+        command = ["/Applications/XcodeHomeRunner.app/Contents/Helpers/xcode-runner",
+                   "pool", "create-simulator", *arguments[1:]]
     print(datetime.datetime.now(datetime.timezone.utc).isoformat(), shlex.join(command), flush=True)
     if capture:
         return subprocess.check_output(command, text=True, timeout=timeout)
@@ -20,7 +23,18 @@ def simctl(*arguments, timeout=60, capture=False):
 def simulator_type(fields):
     if "id" not in fields and "name" in fields and fields.get("OS", "latest") != "latest":
         # A fresh VM has runtimes but may have no preconfigured devices.
-        return fields["name"], "iOS " + fields["OS"]
+        names = fields["name"], "iOS " + fields["OS"]
+        if os.environ.get("XCODE_RUNNER_SIMULATOR_TEMPLATES"):
+            runtimes = json.loads(simctl("list", "runtimes", "--json", capture=True))["runtimes"]
+            matches = [
+                (device["identifier"], runtime["identifier"])
+                for runtime in runtimes
+                if runtime.get("isAvailable") and runtime.get("name") == names[1]
+                for device in runtime["supportedDeviceTypes"] if device["name"] == names[0]
+            ]
+            if len(matches) == 1:
+                return matches[0]
+        return names
 
     devices = json.loads(simctl("list", "devices", "available", "--json", capture=True))["devices"]
     matches = []
