@@ -54,6 +54,7 @@ jobs:
             -scheme ScrollableTabBar \
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 \
             -derivedDataPath "${RUNNER_TEMP}/ScrollableTabBar-DocC" \
             'OTHER_DOCC_FLAGS=$(SCROLLABLE_TAB_BAR_DOCC_FLAGS_$(PRODUCT_MODULE_NAME))' \
             SCROLLABLE_TAB_BAR_DOCC_FLAGS_ScrollableTabBar='--warnings-as-errors' \
